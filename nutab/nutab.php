@@ -17,6 +17,27 @@ function pp($v) {
 }
 }
 
+// Gibt es zwischen Ort/Halle und Heimmannschaft eine Zusatzspalte (Nr., Runde, ...)?
+// $normal: Anzahl Kopfzellen nach dem Ort bis einschliesslich Heim ohne Zusatzspalte
+// 0: Zusatzspalte vorhanden, 1: keine vorhanden
+function nu_keine_nummer($kopf, $normal) {
+	if (preg_match(';>\s*(?:Ort|Halle)\b(.*?)>\s*Heim;is', $kopf, $m))
+		return preg_match_all(';<t[hd]\b;i', $m[1]) > $normal ? 0 : 1;
+	return preg_match(';Nr\..*>Heim;ismU', $kopf) ? 0 : 1;
+}
+
+// Position der Spalte "Punkte" laut Tabellenkopf (colspan wird mitgezaehlt)
+// liefert array(Position oder -1, Anzahl Spalten)
+function nu_punkte_spalte($kopf) {
+	$n = 0; $pos = -1;
+	preg_match_all(';<t[hd]\b([^>]*)>(.*?)</t[hd]>;is', $kopf, $m, PREG_SET_ORDER);
+	foreach ($m as $z) {
+		if (strtolower(trim(strip_tags($z[2]))) == "punkte") $pos = $n;
+		$n += preg_match(';colspan\s*=\s*["\']?(\d+);i', $z[1], $c) ? max(1, (int) $c[1]) : 1;
+	}
+	return array($pos, $n);
+}
+
 // Tabelle
 class NuTab {
 function set_base($u) {
@@ -45,6 +66,7 @@ function init($s) {
 	else if (preg_match(';>LK;ismU', $rows[0])) $tennis = 2; // Tennis Tabelle des Teams
 	else $tennis = 0; 
 	//echo "<pre>" . htmlentities(print_r($tab,true));die;
+	list($pkt_pos, $pkt_anz) = nu_punkte_spalte($rows[0]);
 	array_shift($rows);
 	//pp($rows);die;
 	$all_empty = array_fill(0,20,"");
@@ -63,6 +85,9 @@ function init($s) {
 		list(, $platz, $mannschaft, $begegnungen, $g, $u, $v, $punkte, $matchpunkte, $saetze, $spiele, ) = $x;
 		if ($tennis == 2)
 		list($platz, $lk, $idnummer, $mannschaft, $nation, $sg, $einzel, $doppel, $gesamt, ) = $x;
+		// Dart hat vor den Punkten weitere Spalten, deshalb Position aus dem Kopf nehmen
+		if (!$tennis && $pkt_pos >= 0 && count($x) == $pkt_anz
+			&& preg_match(';^\d+(\s*:\s*\d+)?$;', $x[$pkt_pos])) $punkte = $x[$pkt_pos];
 		$tore = explode(":", $tore);
 		$punkte = explode(":", $punkte);
 		$matchpunkte = explode(":", $matchpunkte);
@@ -202,7 +227,7 @@ function init($s) {
 	if (!$sn) return;
 	if (1 > preg_match_all(';<tr.*</tr;ismU', $sn, $x)) return;
 	$rows = $x[0];
-	if (preg_match(';Ort.*Nr\..*>Heim;ismU', $rows[0])) $keineSpNummer = 0; else $keineSpNummer = 1;
+	$keineSpNummer = nu_keine_nummer($rows[0], 2); // Liga, Heim
 	if (preg_match(';Matchpunkte.*Sätze;ismU', $rows[0])) $tennis = 1; 
 	else if (preg_match(';Matchpunkte;ismU', $rows[0])) $tennis = 2; 
 	else $tennis = 0;
@@ -410,7 +435,7 @@ function init($s) {
 	if (preg_match(';>Heimmannschaft.*Gastmannschaft;ismU', $rows[1])) {
 		array_shift($rows); // bei Pokal wird Zeile mit Finale entfernt
 	}
-	if (preg_match(';Ort.*Nr\..*>Heim;ismU', $rows[0])) $keineSpNummer = 0; else $keineSpNummer = 1;
+	$keineSpNummer = nu_keine_nummer($rows[0], 1); // Heim
 	if (preg_match(';Matchpunkte.*Sätze;ismU', $rows[0])) $tennis = 1; 
 	else if (preg_match(';Matchpunkte;ismU', $rows[0])) $tennis = 2; 
 	else $tennis = 0;
